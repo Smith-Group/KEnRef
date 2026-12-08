@@ -130,6 +130,13 @@ foreach(kenref_lib kenref_core kenref_core_shared kenref_and_eigen3)
         KENREF_ENABLE_RELAX=$<BOOL:${KENREF_ENABLE_RELAX}>
     )
 endforeach()
+# Export the scalar type with the targets: CMake consumers (find_package(KEnRefCore)) must compile
+# KEnRef_Real_t the same way the library was built, as pkg-config consumers already do via scalardefs.
+if(KENREF_DOUBLE)
+    foreach(kenref_lib kenref_core kenref_core_shared kenref_and_eigen3)
+        target_compile_definitions(${kenref_lib} PUBLIC KENREF_DOUBLE)
+    endforeach()
+endif()
 
 # ============================================================================
 # COMPILE-TIME KENREF <-> EIGEN ABI GUARD
