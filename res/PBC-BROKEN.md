@@ -125,7 +125,7 @@ bit-identical. `MoleculeGraphTest.ShippedReferencePdbIsWhole` guards the shipped
 > **What this section records, and why it is worth keeping.** For eight weeks the code below existed
 > and was validated, and **nothing called it** — zero call sites, measured 2026-10-13 at KEnRef
 > 1dccb2d: it was defined in `src/plumedinterface/KEnRefBias_setup.cpp` while the three lines that
-> invoke it lived only in `~/.claude/handoffs/kenref-pbc-frozen-frame.patch`, which never went
+> invoke it lived only in an uncommitted local patch file, which never went
 > upstream (#1436 merged without it). `KEnRefBias` read `getPositions()` directly, so the PLUMED
 > engine computed on the torn structure, and the gates papered over it with PLUMED's own make-whole.
 > Nothing in a version string said so: **both kernels define the symbol**, and only the call count

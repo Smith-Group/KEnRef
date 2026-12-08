@@ -123,12 +123,18 @@ it was live until 2026-08: every serial run against the committed GB3 sets was r
   reference against 31.49 Å from the broken one, either side of a 30.61 Å half-box). Since #1515 that
   guard is **reachable, and measured firing**: the PLUMED gate's case C is refused by it at an edge of
   31.491270 Å. Reaching it is itself the proof that the repair ran, because the guard lives *inside*
-  `makeRequestedAtomsWhole`. PLUMED's own `makeWhole()` has the same weakness and no guard at all: with
+  `makeRequestedAtomsWhole`. PLUMED has the same weakness, in `WHOLEMOLECULES`: with
   MOLINFO it walks a tree over the *reference* too, and when the reference is
   broken the same way as the frames the fragment is linked by an edge shorter than half the box, so
   minimum-image leaves it in place (measured: 29.17 Å against a 30.61 Å half-box) — in fact it can leave
-  the set *worse* than no repair at all (span 67.7628 against 64.6615). Filed as plumed/plumed2#1492,
-  ours #1494. Our own guard catches it; `KEnRefDriver`'s split check remains the backstop under it.
+  the set *worse* than no repair at all (span 67.7628 against 64.6615). Reported as plumed/plumed2#1492
+  and fixed by #1494, both closed 2026-10-31: PLUMED now **warns** where we refuse, checking each chain
+  of the reference in file order against the minimum image of the CRYST1 box and naming the atoms.
+  **Mind which action you mean.** `ActionAtomistic::makeWhole()` — what `CENTER`, `RMSD`, `GYRATION`,
+  `FIT_TO_TEMPLATE`, `SAXS` and others call — is a *different* path, and with `MOLINFO ... WHOLE` it did
+  nothing at all until #1538 (merged 2026-10-31), so those actions silently computed on split molecules
+  (#1496). The 29.17 Å measurement above is `WHOLEMOLECULES`, not `makeWhole()`.
+  Our own guard catches it; `KEnRefDriver`'s split check remains the backstop under it.
 - **`KEnRefDriver` still refuses as the backstop** (`enablePeriodicSplitCheck`, enabled by both
   engines): repair first, refuse second. It tests for a **tear**, not a size — per lattice direction it
   compares the extent as delivered against the smallest extent any choice of images could give (1 minus
@@ -151,7 +157,11 @@ how this survived engine-vs-engine, byte-identity and R-ground-truth checks for 
 → refuses) and `PLUMED=<plumed> ./rt_validate_plumed.sh` (the same two energies through PLUMED, plus a
 broken *reference* → refuses). The energies matching across the two scripts is the engine-agreement
 check. **The PLUMED gate needs PLUMED ≥ `1e03000ea`** (#1515) and refuses anything older by inspecting
-the kernel, as above; no released PLUMED is new enough yet.
+the kernel, as above. The requirement is the call added by #1515, which landed on PLUMED master on
+2026-10-19. **2.11 is the first PLUMED release to carry the kenref module at all** — #1436 merged to
+master 2026-09-09, after v2.10 was branched — so every 2.11 build has the repair and no 2.10.x build has
+the module. Still check the kernel rather than a release number: the symbol is present either way, and
+only the call count differs.
 
 **Tolerances: one comparison is relative, everything else is exact.** The energies quoted in this file
 are the AVX_512 values. Each gate holds a per-SIMD-width table (GB3 3.65155e-05 / 3.6515e-05 /
