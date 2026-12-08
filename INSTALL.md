@@ -192,6 +192,40 @@ which differ by 2.7e-06 relative. Everything else must match exactly: ubiquitin,
 and the decomposed runs against each other. 1e-05 is still far too tight to pass the unrepaired protein
 (about 33 relative away), and it is below the ~1.4e-05 gap to a different width's entry.
 
+## Packaging (conda-forge, Spack, distributions)
+
+`-DKENREF_PACKAGING=ON` installs the core library the way a package manager expects. It only changes the
+defaults of the options below, so each one can still be set on its own:
+
+| Option | Default | With `KENREF_PACKAGING=ON` |
+|---|---|---|
+| `KENREF_INSTALL_STATIC` | `ON`: install `libkenref_core.a` | `OFF`: the shared library only |
+| `KENREF_INSTALL_BUNDLED_EIGEN` | `ON`: `libkenref_and_eigen3.a`, its private Eigen headers and `*_and_eigen3.pc` | `OFF`: use the packaged Eigen |
+| `KENREF_INSTALL_EIGEN` | `ON`: a fetched Eigen is copied into the prefix | `OFF` |
+| `KENREF_INSTALL_ENV_SH` | `ON`: `<prefix>/env.sh` | `OFF` |
+| `KENREF_PC_OPENMP_BY_NAME` | `OFF`: OpenMP runtime by absolute path in the `.pc` files | `ON`: `-lgomp` / `-lomp` |
+| `KENREF_MANIFEST_DESTINATION` | `.` (the prefix root) | `share/kenref` |
+| `KENREF_PLUMEDSRC_DESTINATION` | `src` | `share/kenref` (`kenref_plumed.pc` follows) |
+| `KENREF_MODULEFILE_DIR` | `<prefix>/modulefiles/kenref` | empty: no modulefile |
+
+`.pc` files go to `lib/pkgconfig` only (not also `share/pkgconfig`). Packaging is for core-only builds: the
+GROMACS interface needs the static library and the delegated PLUMED build needs `env.sh`, so configure stops
+if either is requested with these off. A core-only package, as conda-forge builds it:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+      -DKENREF_PACKAGING=ON -DACCEL=REFERENCE -DKENREF_DOUBLE=ON \
+      -DBUILD_KENREF_CORE=ON -DBUILD_KENREF_GMX=OFF -DBUILD_KENREF_PLUMED=OFF -DKENREF_WITH_PLUMED=OFF \
+      -DKENREF_EXPORT_PLUMEDINTERFACE=ON -DKENREF_FETCH_MISSING=OFF -DBUILD_TESTS=OFF
+```
+
+`ACCEL=REFERENCE` adds no `-march`, so the package manager's own compiler flags pick the ISA, and with it
+Eigen's alignment, which is part of kenref_core's ABI. Every consumer built with the same flags matches.
+
+Consumers find the install with `pkg-config kenref_core` (and `kenref_plumed`), or from CMake with
+`find_package(KEnRefCore 2.0 CONFIG REQUIRED)` and the target `KENREF::kenref_core_shared`. Any 2.x install
+satisfies a `2.0` request; the version file follows the soname major.
+
 ## Power user (raw cmake, no script)
 
 ```bash

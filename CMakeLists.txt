@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(KEnRef VERSION 2.0.4)
+project(KEnRef VERSION 2.0.5)
 # Single source of truth for the KEnRef version. Flows to the pkg-config files (@PROJECT_VERSION@ in
 # cmake/*.pc.in) and, via those, to PLUMED's configure floor (KENREF_MIN_VERSION in plumed configure.ac,
 # checked as `kenref_core >= X`). Bump here when the public API / numerical contract changes; keep the
@@ -392,6 +392,55 @@ endif()
 
 # Dependency discovery (standard find -> fetch fallback; no hardcoded machine paths).
 # Pass hints via -DCMAKE_PREFIX_PATH=... / -DEigen3_DIR=... when a dep lives outside default locations.
+# ============================================================================
+# INSTALL LAYOUT: self-contained prefix (default) or package manager (KENREF_PACKAGING)
+# ============================================================================
+# The default layout is one self-contained prefix: static and shared libraries, a private copy of the Eigen
+# headers (kenref_and_eigen3), env.sh and the build manifest at the prefix root, a modulefile under
+# <prefix>/modulefiles, and the PLUMED interface source in <prefix>/src. The lab deployment and PLUMED's
+# --enable-kenref build rely on that layout, so it stays the default.
+#
+# A package manager (conda-forge, Spack, a distribution) wants the opposite: the shared library only, the
+# packaged Eigen instead of a private copy, nothing at the prefix root, and no environment scripts, because
+# activating the environment already sets the paths. KENREF_PACKAGING selects that. It only changes the
+# DEFAULTS of the options below, so each one can still be set on its own.
+option(KENREF_PACKAGING "Install for a package manager: shared library only, external Eigen, no env.sh or modulefile, data under share/kenref" OFF)
+if(KENREF_PACKAGING)
+	set(_kn_selfcontained OFF)
+else()
+	set(_kn_selfcontained ON)
+endif()
+option(KENREF_INSTALL_STATIC "Install the static kenref_core archive" ${_kn_selfcontained})
+option(KENREF_INSTALL_BUNDLED_EIGEN "Install kenref_and_eigen3 (static, with a private copy of the Eigen headers) and its .pc files" ${_kn_selfcontained})
+option(KENREF_INSTALL_EIGEN "Install the KEnRef-built Eigen into the kenref prefix (ships with the project)" ${_kn_selfcontained})
+option(KENREF_INSTALL_ENV_SH "Install a source-able env.sh at the prefix root" ${_kn_selfcontained})
+option(KENREF_PC_OPENMP_BY_NAME "List the OpenMP runtime in the .pc files as -l<name> instead of an absolute path" ${KENREF_PACKAGING})
+# Where the build manifest and the exported PLUMED interface source go, relative to the prefix.
+if(KENREF_PACKAGING)
+	set(_kn_datadir "share/kenref")
+	set(_kn_plumedsrc "share/kenref")
+else()
+	set(_kn_datadir ".")
+	set(_kn_plumedsrc "src")
+endif()
+set(KENREF_MANIFEST_DESTINATION "${_kn_datadir}" CACHE STRING "Install dir of kenref-build-manifest.txt, relative to the prefix")
+set(KENREF_PLUMEDSRC_DESTINATION "${_kn_plumedsrc}" CACHE STRING "Install dir of the exported plumedinterface/ source, relative to the prefix")
+# No modulefile in a package: the package manager owns the environment. An explicit -DKENREF_MODULEFILE_DIR wins.
+if(KENREF_PACKAGING AND NOT DEFINED KENREF_MODULEFILE_DIR)
+	set(KENREF_MODULEFILE_DIR "")
+endif()
+
+# The GROMACS interface and the PLUMED delegation need the self-contained parts: kenref_gmxinterface's export
+# links the static kenref_core, and the delegated PLUMED build sources env.sh.
+if(BUILD_KENREF_GMX AND NOT KENREF_INSTALL_STATIC)
+	message(FATAL_ERROR "BUILD_KENREF_GMX needs KENREF_INSTALL_STATIC=ON (kenref_gmxinterface links the static kenref_core). "
+		"KENREF_PACKAGING is for core-only builds; add -DBUILD_KENREF_GMX=OFF.")
+endif()
+if(KENREF_WITH_PLUMED AND NOT KENREF_INSTALL_ENV_SH)
+	message(FATAL_ERROR "KENREF_WITH_PLUMED needs KENREF_INSTALL_ENV_SH=ON (the delegated PLUMED build sources env.sh). "
+		"KENREF_PACKAGING is for core-only builds; add -DKENREF_WITH_PLUMED=OFF.")
+endif()
+
 include(cmake/Dependencies.cmake)
 
 # ============================================================================

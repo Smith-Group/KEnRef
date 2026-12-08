@@ -1,6 +1,6 @@
 prefix=@CMAKE_INSTALL_PREFIX@
 includedir=${prefix}/include
-plumedsrcdir=${prefix}/src
+plumedsrcdir=${prefix}/@KENREF_PLUMEDSRC_DESTINATION@
 accel=@ACCEL@
 simdflags=@KENREF_SIMD_FLAGS_STR@
 # Scalar type of KEnRef_Real_t. ABI-relevant: it selects which ModelRegistry<Real> the library holds,
