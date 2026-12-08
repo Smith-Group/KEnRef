@@ -44,9 +44,9 @@
 # =============================================================================
 set -uo pipefail
 
-KENREF_SRC="${KENREF_SRC:-/home/amr/CLionProjects/KEnRef}"
-# Upstream PLUMED master carries the kenref module and its auto-fetch, so one branch serves both roles. They were
-# Smith-Group/kenref-plumed2's kenref-plumed-master (PR-minimal) and kenref-plumed-downloads; the former no longer exists.
+# The repository THIS script came from, so a copy run from a clone checks that clone.
+KENREF_SRC="${KENREF_SRC:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+# Upstream PLUMED master carries the kenref module and its auto-fetch, so one branch serves both roles here.
 PLUMED_GIT="${PLUMED_GIT:-https://github.com/plumed/plumed2.git}"
 PLUMED_BRANCH_MIN="${PLUMED_BRANCH_MIN:-master}"      # built with --kenref-src
 PLUMED_BRANCH_DEF="${PLUMED_BRANCH_DEF:-master}"      # the zero-option build

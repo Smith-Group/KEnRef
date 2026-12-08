@@ -68,10 +68,16 @@ it was live until 2026-08: every serial run against the committed GB3 sets was r
 - **That makes the reference load-bearing on the PLUMED side.** A reference that is itself split has no
   near neighbour for its wrapped fragment, so the tree reaches across the box to link it and every frame
   is then walked through that bad edge. `KEnRefBias` therefore **refuses** at the first step if the
-  longest tree edge is not less than half the smallest box width. PLUMED's own `makeWhole()` has the
-  same weakness and no such guard: with MOLINFO it walks a tree over the *reference* too, and when the
-  reference is broken the same way as the frames the fragment is linked by an edge shorter than half the
-  box, so minimum-image leaves it in place (measured: 29.17 Å against a 30.61 Å half-box).
+  longest tree edge is not less than half the smallest box width. PLUMED has the same weakness, in
+  `WHOLEMOLECULES`: with MOLINFO it walks a tree over the *reference* too, and when the reference is
+  broken the same way as the frames the fragment is linked by an edge shorter than half the box, so
+  minimum-image leaves it in place (measured: 29.17 Å against a 30.61 Å half-box). Since
+  plumed/plumed2#1494 (merged 2026-10-31) PLUMED **warns** about this, where we refuse: it checks each
+  chain of the reference in file order against the minimum image of the CRYST1 box and names the atoms.
+  Mind which action you mean. `ActionAtomistic::makeWhole()`, which `CENTER`, `RMSD`, `GYRATION` and
+  others call, is a *different* path, and with `MOLINFO ... WHOLE` it did nothing at all until
+  plumed/plumed2#1538 (merged 2026-10-31) — so those actions silently computed on split molecules
+  (#1496). Do not read the 29.17 Å measurement above as a statement about `makeWhole()`.
 - **`KEnRefDriver` still refuses as the backstop** (`enablePeriodicSplitCheck`, enabled by both
   engines): repair first, refuse second. It tests for a **tear**, not a size — per lattice direction it
   compares the extent as delivered against the smallest extent any choice of images could give (1 minus

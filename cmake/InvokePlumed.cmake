@@ -14,9 +14,8 @@
 # ============================================================================
 find_package(Git REQUIRED)
 
-# Upstream PLUMED: the kenref module is part of it since plumed/plumed2#1436, and #1490 (domain decomposition)
-# is on its master. The fork branch this used to name, Smith-Group/kenref-plumed2@kenref-plumed-master, no longer
-# exists, so the default clone failed.
+# Upstream PLUMED carries the kenref module itself, since plumed/plumed2#1436, with multiple ranks per
+# replica since #1490 -- so the default below clones upstream PLUMED, not a fork.
 set(KENREF_PLUMED_GIT_URL     "https://github.com/plumed/plumed2.git" CACHE STRING
     "PLUMED git URL to clone for the delegated build")
 set(KENREF_PLUMED_GIT_TAG     "master" CACHE STRING "PLUMED branch/tag carrying the kenref module")

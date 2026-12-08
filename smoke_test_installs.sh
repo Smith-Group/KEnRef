@@ -24,7 +24,9 @@
 # Usage:  ./smoke_test_installs.sh [staging|deploy]
 #         TIER=deploy KENREF_VER=2.0.0 ./smoke_test_installs.sh
 # =============================================================================
-REPO=/home/amr/CLionProjects/KEnRef
+# The repository THIS script came from, so a copy run from a clone drives that clone's
+# res/ sets. REPO= still overrides, which is what a frozen copy outside the tree needs.
+REPO="${REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 NSTEPS=${NSTEPS:-500}
 GUIDE_ATOMS=39,60,82,101,117,234,241,256,270,284,358,368,383,397,407,422,444,454,474,496,513,534,544,558,626,642,666,680,701,771,785
 REF=$REPO/res/sigma/md_double/GB3_27_10us.pdb   # same GB3 system for every set

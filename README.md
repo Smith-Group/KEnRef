@@ -1,7 +1,7 @@
 # Kinetic Ensemble Refinement
 This repository contains the code of the KEnRef (_Kinetic Ensemble Refinement_) library. 
 
-**KEnREf** is developed as a stand-alone high-performance C++ library with interface(s) to interact with the major molecular modeling software packages. Currently, **Gromacs** only is supported.
+**KEnREf** is developed as a stand-alone high-performance C++ library with interface(s) to interact with the major molecular modeling software packages. Two engines are supported: **GROMACS**, through a force provider built from this repository, and **PLUMED**, through the `kenref` module that is part of PLUMED itself. See [`INSTALL.md`](INSTALL.md) for building either.
 
 Click [here](https://smithlab.research.wesleyan.edu/research/) to go to Smith lab for more information.
 
