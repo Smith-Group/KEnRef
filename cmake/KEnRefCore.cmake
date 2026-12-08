@@ -185,10 +185,16 @@ endif()
 # different compiler than the library -- a case we must support, since PLUMED and GROMACS compile their
 # own side. FindOpenMP does not set OpenMP_CXX_LIBRARIES, so assemble it from OpenMP_CXX_LIB_NAMES,
 # preferring the resolved full path (OpenMP_<name>_LIBRARY) and falling back to -l<name>.
+#
+# KENREF_PC_OPENMP_BY_NAME (on under KENREF_PACKAGING) always writes -l<name>. A package is built in one
+# prefix and installed in another, and the absolute path names a library in the BUILD environment
+# (conda: $BUILD_PREFIX), which does not exist where the package is used. pkg-config then hands the consumer
+# a missing file and the link fails; PLUMED's configure treats that as "KEnRef not installed" and quietly
+# builds without it. By name, the runtime is found where the package manager put it.
 set(_kn_omp_libs "")
 if(TARGET OpenMP::OpenMP_CXX)
     foreach(_kn_omp_name IN LISTS OpenMP_CXX_LIB_NAMES)
-        if(OpenMP_${_kn_omp_name}_LIBRARY)
+        if(OpenMP_${_kn_omp_name}_LIBRARY AND NOT KENREF_PC_OPENMP_BY_NAME)
             list(APPEND _kn_omp_libs "${OpenMP_${_kn_omp_name}_LIBRARY}")
         else()
             list(APPEND _kn_omp_libs "-l${_kn_omp_name}")
@@ -234,17 +240,31 @@ configure_file(
 # INSTALLATION
 # ============================================================================
 
-# Install libraries
-install(TARGETS kenref_core kenref_core_shared kenref_and_eigen3
+# Install libraries. The shared library always; the static archives unless a package manager asked for the
+# shared library only (KENREF_INSTALL_STATIC / KENREF_INSTALL_BUNDLED_EIGEN, see CMakeLists.txt). Leaving a
+# target out of install(TARGETS) also leaves it out of the exported KEnRefCoreTargets.cmake, so the CMake
+# config never names a file that is not there.
+set(_kn_install_targets "")
+if(KENREF_INSTALL_STATIC)
+	list(APPEND _kn_install_targets kenref_core)
+endif()
+list(APPEND _kn_install_targets kenref_core_shared)
+if(KENREF_INSTALL_BUNDLED_EIGEN)
+	list(APPEND _kn_install_targets kenref_and_eigen3)
+endif()
+install(TARGETS ${_kn_install_targets}
 		EXPORT KEnRefCoreTargets
 		DESTINATION lib
 		INCLUDES DESTINATION include
 )
 
 # Install headers
+# CLI11 is excluded: only the tools use it, and its header is a .hpp that "*.h" never matched, so all the
+# directory ever installed was an empty include/core/CLI11.
 install(DIRECTORY include_core/
 		DESTINATION include/core
 		FILES_MATCHING PATTERN "*.h"
+		PATTERN "CLI11" EXCLUDE
 )
 
 # Install the PLUMED interface headers + SOURCE — ONLY when asked (KENREF_EXPORT_PLUMEDINTERFACE). Option A:
@@ -257,19 +277,22 @@ if(KENREF_EXPORT_PLUMEDINTERFACE)
 			DESTINATION include/plumedinterface
 			FILES_MATCHING PATTERN "*.h"
 	)
+	# <prefix>/src by default; share/kenref under KENREF_PACKAGING. kenref_plumed.pc's plumedsrcdir follows.
 	install(DIRECTORY src/plumedinterface
-			DESTINATION src
+			DESTINATION "${KENREF_PLUMEDSRC_DESTINATION}"
 			FILES_MATCHING PATTERN "*.cpp"
 	)
 endif()
 
 # For self-contained version, install Eigen headers
+if(KENREF_INSTALL_BUNDLED_EIGEN)
 install(DIRECTORY "${EIGEN_HEADERS_DEST}/Eigen"
     DESTINATION include/eigen
     PATTERN "*.h"
 )
+endif()
 
-if(EXISTS "${EIGEN_HEADERS_DEST}/unsupported")
+if(KENREF_INSTALL_BUNDLED_EIGEN AND EXISTS "${EIGEN_HEADERS_DEST}/unsupported")
     install(DIRECTORY "${EIGEN_HEADERS_DEST}/unsupported/Eigen"
         DESTINATION include/unsupported/eigen
         PATTERN "*.h"
@@ -280,28 +303,29 @@ endif()
 # (external kenref_core Requires: eigen3 -> resolves from the same prefix). Only when WE built it
 # (KENREF_EIGEN_FETCHED); an external/system Eigen is left where the user has it. Copies the staged Eigen
 # tree (include/eigen3 + share/{pkgconfig,eigen3}) into the kenref prefix at `cmake --install`.
-option(KENREF_INSTALL_EIGEN "Install the KEnRef-built Eigen into the kenref prefix (ships with the project)" ON)
+# KENREF_INSTALL_EIGEN is declared in CMakeLists.txt (its default follows KENREF_PACKAGING).
 if(KENREF_EIGEN_FETCHED AND KENREF_INSTALL_EIGEN)
     install(DIRECTORY "${KENREF_EIGEN_STAGED_DIR}/" DESTINATION ".")
 endif()
 
 # Install pkg-config files in BOTH standard locations (core ones always; kenref_plumed.pc only when the
 # plumedinterface is exported — it points at plumedinterface paths that aren't installed otherwise).
-install(FILES
-		"${CMAKE_CURRENT_BINARY_DIR}/kenref_core.pc"
-    "${CMAKE_CURRENT_BINARY_DIR}/kenref_and_eigen3.pc"
-		DESTINATION lib/pkgconfig
-)
-install(FILES
-    "${CMAKE_CURRENT_BINARY_DIR}/kenref_core.pc"
-    "${CMAKE_CURRENT_BINARY_DIR}/kenref_and_eigen3.pc"
-    DESTINATION share/pkgconfig
-)
+# The *_and_eigen3 files describe kenref_and_eigen3, so they go only where that library does. A package
+# installs them in lib/pkgconfig only: the package manager puts that on PKG_CONFIG_PATH, and a second copy
+# in share/pkgconfig would just be a duplicate for it to track.
+set(_kn_pc_files "${CMAKE_CURRENT_BINARY_DIR}/kenref_core.pc")
+if(KENREF_INSTALL_BUNDLED_EIGEN)
+	list(APPEND _kn_pc_files "${CMAKE_CURRENT_BINARY_DIR}/kenref_and_eigen3.pc")
+endif()
 if(KENREF_EXPORT_PLUMEDINTERFACE)
-	install(FILES "${CMAKE_CURRENT_BINARY_DIR}/kenref_plumed.pc"
-	              "${CMAKE_CURRENT_BINARY_DIR}/kenref_plumed_and_eigen3.pc" DESTINATION lib/pkgconfig)
-	install(FILES "${CMAKE_CURRENT_BINARY_DIR}/kenref_plumed.pc"
-	              "${CMAKE_CURRENT_BINARY_DIR}/kenref_plumed_and_eigen3.pc" DESTINATION share/pkgconfig)
+	list(APPEND _kn_pc_files "${CMAKE_CURRENT_BINARY_DIR}/kenref_plumed.pc")
+	if(KENREF_INSTALL_BUNDLED_EIGEN)
+		list(APPEND _kn_pc_files "${CMAKE_CURRENT_BINARY_DIR}/kenref_plumed_and_eigen3.pc")
+	endif()
+endif()
+install(FILES ${_kn_pc_files} DESTINATION lib/pkgconfig)
+if(NOT KENREF_PACKAGING)
+	install(FILES ${_kn_pc_files} DESTINATION share/pkgconfig)
 endif()
 
 # Install export configuration: the targets go in KEnRefCoreTargets.cmake, and KEnRefCoreConfig.cmake (the
@@ -323,9 +347,33 @@ configure_file(
 )
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/KEnRefCoreConfig.cmake" DESTINATION lib/cmake/KEnRef)
 
+# A version file, so `find_package(KEnRefCore 2.0)` can be answered: same major version = compatible, which
+# matches the soname (libkenref_core.so.<major>).
+include(CMakePackageConfigHelpers)
+write_basic_package_version_file(
+		"${CMAKE_CURRENT_BINARY_DIR}/KEnRefCoreConfigVersion.cmake"
+		VERSION ${PROJECT_VERSION}
+		COMPATIBILITY SameMajorVersion
+)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/KEnRefCoreConfigVersion.cmake" DESTINATION lib/cmake/KEnRef)
+
+# The config lives in lib/cmake/KEnRef, but find_package(KEnRefCore) only searches directories named
+# KEnRefCore*, so a plain `find_package(KEnRefCore)` with CMAKE_PREFIX_PATH=<prefix> never found it. A small
+# forwarder in lib/cmake/KEnRefCore fixes that without moving anything: existing consumers that point
+# KENREF_CORE_CMAKE_PATH (or KEnRefCore_DIR) at lib/cmake/KEnRef keep working.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/forward/KEnRefCoreConfig.cmake"
+		"# Forwarder: the KEnRef core config is in ../KEnRef (see cmake/KEnRefCore.cmake).\n"
+		"include(\"\${CMAKE_CURRENT_LIST_DIR}/../KEnRef/KEnRefCoreConfig.cmake\")\n")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/forward/KEnRefCoreConfig.cmake"
+		"${CMAKE_CURRENT_BINARY_DIR}/KEnRefCoreConfigVersion.cmake"
+		DESTINATION lib/cmake/KEnRefCore)
+
 # Install license files
 install(FILES LICENSE_CORE.txt DESTINATION share/licenses/kenref)
-install(FILES LICENSE_CLI11.txt DESTINATION share/licenses/cli11)
+# CLI11 is compiled into the tools only (BUILD_KENREF_GMX); a core-only install contains none of it.
+if(BUILD_KENREF_GMX)
+	install(FILES LICENSE_CLI11.txt DESTINATION share/licenses/cli11)
+endif()
 
 # ============================================================================
 # ADDITIONAL TARGET PROPERTIES
@@ -360,7 +408,7 @@ execute_process(COMMAND git -C "${CMAKE_SOURCE_DIR}" rev-parse --short HEAD
 if(NOT _kn_git_sha)
     set(_kn_git_sha "n/a")
 endif()
-install(CODE "file(WRITE \"\${CMAKE_INSTALL_PREFIX}/kenref-build-manifest.txt\"
+install(CODE "file(WRITE \"\${CMAKE_INSTALL_PREFIX}/${KENREF_MANIFEST_DESTINATION}/kenref-build-manifest.txt\"
 \"# KEnRef build manifest (generated by CMake at install)
 kenref_version = ${PROJECT_VERSION}
 kenref_git     = ${_kn_git_sha}

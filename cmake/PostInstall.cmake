@@ -83,7 +83,11 @@ string(APPEND _kn_env "export LD_LIBRARY_PATH=\"${_kn_libs_s}\${LD_LIBRARY_PATH:
 string(APPEND _kn_env "export PKG_CONFIG_PATH=\"${_kn_pcs_s}\${PKG_CONFIG_PATH:+:\$PKG_CONFIG_PATH}\"\n")
 string(APPEND _kn_env "export CMAKE_PREFIX_PATH=\"${_kn_pref_s}\${CMAKE_PREFIX_PATH:+:\$CMAKE_PREFIX_PATH}\"\n")
 file(WRITE "${CMAKE_BINARY_DIR}/kenref-env.sh" "${_kn_env}")
-install(FILES "${CMAKE_BINARY_DIR}/kenref-env.sh" DESTINATION "." RENAME "env.sh")
+# KENREF_INSTALL_ENV_SH is off under KENREF_PACKAGING: activating the package manager's environment sets
+# these paths, and a package must not put files at the prefix root.
+if(KENREF_INSTALL_ENV_SH)
+    install(FILES "${CMAKE_BINARY_DIR}/kenref-env.sh" DESTINATION "." RENAME "env.sh")
+endif()
 
 # --- TCL modulefile: UNDER the prefix by default -----------------------------
 # Everything from the KEnRef project lives in one prefix, so the modulefile does too:
@@ -182,12 +186,22 @@ if(KENREF_MODULEFILE_DIR)
 else()
     set(_kn_mod_line "")
 endif()
+if(DEFINED _kn_install_targets)
+    string(REPLACE ";" ", " _kn_libs_line "${_kn_install_targets}")
+else()
+    set(_kn_libs_line "the kenref-gmx interface")
+endif()
+if(KENREF_INSTALL_ENV_SH)
+    set(_kn_env_line "  source ${CMAKE_INSTALL_PREFIX}/env.sh\n")
+else()
+    set(_kn_env_line "")
+endif()
 install(CODE "message(STATUS \"\n\
 ================ KEnRef ${_kn_comp} ${PROJECT_VERSION} installed ================\n\
-  libraries   -> ${CMAKE_INSTALL_PREFIX}/lib   (libkenref_core.{a,so}, libkenref_and_eigen3.a)\n\
+  libraries   -> ${CMAKE_INSTALL_PREFIX}/lib   (${_kn_libs_line})\n\
 ${_kn_exe_line}\
 To use it:\n\
-  source ${CMAKE_INSTALL_PREFIX}/env.sh\n\
+${_kn_env_line}\
 ${_kn_mod_line}\
   or add manually:  PATH+=[${_kn_bins_s}]  LD_LIBRARY_PATH+=${_kn_libs_s}  PKG_CONFIG_PATH+=${_kn_pcs_s}  CMAKE_PREFIX_PATH+=${_kn_pref_s}\n\
 ==========================================================================\")")
