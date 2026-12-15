@@ -65,9 +65,19 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 # literals cannot serve all three widths. Measured 2026-10-14 on the v2.0.3 tier
 # (kenref 087d753, gromacs 2026.4):
 #
-#   fixture      AVX_512       AVX2_256      AVX_256
-#   gb3_broken   3.65155e-05   3.6515e-05    3.65161e-05   (np=1; see below)
-#   ubiquitin    7.18869e-08   7.18869e-08   7.18869e-08
+#   fixture      AVX_512       AVX2_256      AVX_256       REFERENCE
+#   gb3_broken   3.65155e-05   3.6515e-05    3.65161e-05   3.65157e-05   (np=1; see below)
+#   ubiquitin    7.18869e-08   7.18869e-08   7.18869e-08   7.18869e-08
+#
+# REFERENCE (ACCEL=REFERENCE, no -march from KEnRef; the conda-forge package) was measured 2026-12-15 on
+# v2.0.5 (ef5b1ed) with conda-forge's baseline flags, -march=nocona -mtune=haswell: 128-bit SSE, Eigen
+# align 16. GROMACS 2026.4 built with GMX_SIMD=None; the core compiled by gcc 15 for PLUMED and by
+# clang 20 for GROMACS gave identical energies. gb3_broken 3.65157e-05 in every run: both engines,
+# three repeats each, np=1/2/4/4+npme1 over five repeats at 500 steps (no serial-vs-DD gap). ubiquitin
+# 7.18869e-08 exact. Same comparison regime as the other rows: gb3 within KN_GB3_RTOL of its own row,
+# everything else exact. NOTE that it sits only 5.5e-06 relative from AVX_512's 3.65155e-05, inside the
+# tolerance: the energy alone cannot tell a REFERENCE build from an AVX_512 one, so which row applies
+# rests entirely on the path or ACCEL=. The other pairs stay 1.1e-05 or more apart.
 #
 # THE AVX_256 SERIAL-vs-DD GAP, AND WHY PART 1 COMPARES IN TWO STAGES.
 # On AVX_256 only, gb3_broken's step-0 energy is 3.65161e-05 at np=1 but 3.6516e-05 at np=2,
@@ -86,19 +96,21 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 # the rank count among the decomposed runs -- which is what a lost or doubled row would show --
 # still fails, and so does any serial-vs-DD difference larger than the tolerance. Ubiquitin stays
 # exact at every cell. Do not widen the tolerance to make a red cell green: a binary checked
-# against the wrong width's table entry is only about 1.4e-05 away, so a tolerance much past
-# 1e-05 can no longer catch that; measure the new gap first.
+# against the wrong AVX width's table entry is only about 1.4e-05 away, so a tolerance much past
+# 1e-05 can no longer catch that; measure the new gap first. (REFERENCE and AVX_512 are already
+# 5.5e-06 apart, inside the tolerance: for that pair only the path or ACCEL= picks the row.)
 #
 # Both tier LAYOUTS, because the width sits in a different place in each: staging spells it
 # .../release/AVX_512/..., the deployment tree spells it 2.0.3+2026.4_AVX_512 (and the plumed
 # prefix 2.10.1-830-g684c3c255_AVX_512-kenref2.0.3+2026.4). Matching only the staging spelling
 # made every deployment-tier run exit 2. AVX2_256 cannot be mistaken for AVX_256: the literal
 # "AVX_256" does not occur inside "AVX2_256".
-kn_width_of() {   # path -> AVX_512|AVX2_256|AVX_256, or "" when the path names no width
+kn_width_of() {   # path -> AVX_512|AVX2_256|AVX_256|REFERENCE, or "" when the path names no width
     case "$1" in
         *AVX_512*)  echo AVX_512  ;;
         *AVX2_256*) echo AVX2_256 ;;
         *AVX_256*)  echo AVX_256  ;;
+        *REFERENCE*) echo REFERENCE ;;
         *)          echo ""       ;;
     esac
 }
@@ -108,9 +120,10 @@ case "$KN_WIDTH" in
     AVX_512)  EXPECT_GB3="3.65155e-05"; EXPECT_UBQ="7.18869e-08" ;;
     AVX2_256) EXPECT_GB3="3.6515e-05";  EXPECT_UBQ="7.18869e-08" ;;
     AVX_256)  EXPECT_GB3="3.65161e-05"; EXPECT_UBQ="7.18869e-08" ;;
+    REFERENCE) EXPECT_GB3="3.65157e-05"; EXPECT_UBQ="7.18869e-08" ;;
     *) echo "dd_validate: no reference energies for this build: $BIN${ACCEL:+ (ACCEL=$ACCEL)}" >&2
        echo "  The expected energies differ per width, so there is nothing safe to compare against." >&2
-       echo "  Its SIMD width is not one of AVX_512|AVX2_256|AVX_256, or no path names a width." >&2
+       echo "  Its SIMD width is not one of AVX_512|AVX2_256|AVX_256|REFERENCE, or no path names a width." >&2
        echo "  Set ACCEL to one of those -- and if it IS a width with no recorded" >&2
        echo "  reference, MEASURE it rather than borrowing another width's number." >&2
        exit 2 ;;

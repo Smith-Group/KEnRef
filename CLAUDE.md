@@ -176,7 +176,9 @@ In `dd_validate.sh` on AVX_256, the GB3 serial energy sits 2.7e-06 relative from
 while np=2 and np=4 agree with each other exactly. So np=2 is compared with np=1 within the same
 tolerance, and np=4 and np=4/`-npme 1` are compared with np=2 exactly. The tolerance still rejects what
 it has to: the torn protein (0.00125246, 33 relative away; `rt_validate.sh` case D requires that
-rejection on every run) and a wrong width's table entry (the nearest is ~1.4e-05 away). The margin over
+rejection on every run) and a wrong AVX width's table entry (the nearest is ~1.4e-05 away). It does NOT
+separate REFERENCE (the conda-forge build, 3.65157e-05) from AVX_512 (3.65155e-05): they are 5.5e-06
+apart, so for that pair only the path or `ACCEL=` picks the row. The margin over
 the observed spread is only ~3.7x, and it was estimated from two CI samples. If a run lands beyond
 1e-05, collect more samples before changing anything, and do not widen past ~1.4e-05 without a new check
 that the gate still catches a broken build.

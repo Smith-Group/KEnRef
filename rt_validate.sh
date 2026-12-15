@@ -50,9 +50,19 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 # releases within a width -- which is what establishes that the SIMD width, not GROMACS, is
 # the variable:
 #
-#   fixture      AVX_512       AVX2_256      AVX_256
-#   gb3_broken   3.65155e-05   3.6515e-05    3.65161e-05
-#   ubiquitin    7.18869e-08   7.18869e-08   7.18869e-08     (width-insensitive so far)
+#   fixture      AVX_512       AVX2_256      AVX_256       REFERENCE
+#   gb3_broken   3.65155e-05   3.6515e-05    3.65161e-05   3.65157e-05
+#   ubiquitin    7.18869e-08   7.18869e-08   7.18869e-08   7.18869e-08     (width-insensitive so far)
+#
+# REFERENCE (ACCEL=REFERENCE, no -march from KEnRef; the conda-forge package) was measured 2026-12-15 on
+# v2.0.5 (ef5b1ed) with conda-forge's baseline flags, -march=nocona -mtune=haswell: 128-bit SSE, Eigen
+# align 16. GROMACS 2026.4 built with GMX_SIMD=None; the core compiled by gcc 15 for PLUMED and by
+# clang 20 for GROMACS gave identical energies. gb3_broken 3.65157e-05 in every run: both engines,
+# three repeats each, np=1/2/4/4+npme1 over five repeats at 500 steps (no serial-vs-DD gap). ubiquitin
+# 7.18869e-08 exact. Same comparison regime as the other rows: gb3 within KN_GB3_RTOL of its own row,
+# everything else exact. NOTE that it sits only 5.5e-06 relative from AVX_512's 3.65155e-05, inside the
+# tolerance: the energy alone cannot tell a REFERENCE build from an AVX_512 one, so which row applies
+# rests entirely on the path or ACCEL=. The other pairs stay 1.1e-05 or more apart.
 #
 # AVX_256 CAVEAT: there, and only there, gb3_broken's step-0 energy is 3.65161e-05 at np=1
 # but 3.6516e-05 at np=2 and np=4 -- a reproducible 2.7e-06 relative serial-vs-DD gap (four
@@ -73,11 +83,12 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 # prefix 2.10.1-830-g684c3c255_AVX_512-kenref2.0.3+2026.4). Matching only the staging spelling
 # made every deployment-tier run exit 2. AVX2_256 cannot be mistaken for AVX_256: the literal
 # "AVX_256" does not occur inside "AVX2_256".
-kn_width_of() {   # path -> AVX_512|AVX2_256|AVX_256, or "" when the path names no width
+kn_width_of() {   # path -> AVX_512|AVX2_256|AVX_256|REFERENCE, or "" when the path names no width
     case "$1" in
         *AVX_512*)  echo AVX_512  ;;
         *AVX2_256*) echo AVX2_256 ;;
         *AVX_256*)  echo AVX_256  ;;
+        *REFERENCE*) echo REFERENCE ;;
         *)          echo ""       ;;
     esac
 }
@@ -87,9 +98,10 @@ case "$KN_WIDTH" in
     AVX_512)  EXPECT_GB3="3.65155e-05"; EXPECT_UBQ="7.18869e-08" ;;
     AVX2_256) EXPECT_GB3="3.6515e-05";  EXPECT_UBQ="7.18869e-08" ;;
     AVX_256)  EXPECT_GB3="3.65161e-05"; EXPECT_UBQ="7.18869e-08" ;;
+    REFERENCE) EXPECT_GB3="3.65157e-05"; EXPECT_UBQ="7.18869e-08" ;;
     *) echo "rt_validate: no reference energies for this build: $BIN${ACCEL:+ (ACCEL=$ACCEL)}" >&2
        echo "  The expected energies differ per width, so there is nothing safe to compare against." >&2
-       echo "  Its SIMD width is not one of AVX_512|AVX2_256|AVX_256, or no path names a width." >&2
+       echo "  Its SIMD width is not one of AVX_512|AVX2_256|AVX_256|REFERENCE, or no path names a width." >&2
        echo "  Set ACCEL to one of those -- and if it IS a width with no recorded" >&2
        echo "  reference, MEASURE it rather than borrowing another width's number." >&2
        exit 2 ;;
@@ -113,9 +125,11 @@ esac
 # than trusting this comment. The smallest effect anyone has measured on this energy, PLUMED's
 # put-in-box rounding under domain decomposition (~3e-08 relative), is well inside it.
 #
-# What it does NOT replace. The widths' values differ from one another by 1.4e-05 (AVX_512 vs
+# What it does NOT replace. The AVX widths' values differ from one another by 1.4e-05 (AVX_512 vs
 # AVX2_256) to 3.0e-05 (AVX2_256 vs AVX_256) relative -- outside the tolerance, but not by
-# much, so the per-width table above still decides what is expected. Ubiquitin's energy is not
+# much, so the per-width table above still decides what is expected. REFERENCE is the exception:
+# 5.5e-06 from AVX_512, INSIDE the tolerance, so those two rows cannot catch each other's build;
+# for that pair the path or ACCEL= is the only thing that picks the row. Ubiquitin's energy is not
 # a residual and stays exact. Comparisons BETWEEN two engines or two rank counts on the same
 # machine stay exact too (rt_validate_plumed.sh, dd_validate.sh): those are not hardware noise.
 KN_GB3_RTOL="1e-05"

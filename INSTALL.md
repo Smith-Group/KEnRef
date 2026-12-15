@@ -181,8 +181,9 @@ committed fixtures and check the result. Each takes `BIN=<path to KEnRef>`; its 
 | `smoke_test_installs.sh` | 500-step MD on the installed tiers, both engines |
 
 **The expected energies depend on the SIMD width**, because a different vector width sums in a different
-order. The values above are AVX_512's. The scripts hold the AVX2_256 and AVX_256 values too, and take the
-width from the binary's path, or from `ACCEL=` when the path does not name one.
+order. The values above are AVX_512's. The scripts hold the AVX2_256, AVX_256 and REFERENCE values too
+(REFERENCE is the conda-forge package's build: no `-march` from KEnRef, conda-forge's baseline flags), and
+take the width from the binary's path, or from `ACCEL=` when the path does not name one.
 
 **Tolerance.** One comparison is not exact: the repaired-GB3 energy against its table entry. That energy
 is a small residual, and its last printed digit varies between otherwise identical machines (3.6515e-05
@@ -190,7 +191,9 @@ and 3.65151e-05 on two CI runners, 2.7e-06 apart relative). It passes within a r
 AVX_256, `dd_validate.sh` applies the same 1e-05 between the serial run and the first decomposed run,
 which differ by 2.7e-06 relative. Everything else must match exactly: ubiquitin, PLUMED against GROMACS,
 and the decomposed runs against each other. 1e-05 is still far too tight to pass the unrepaired protein
-(about 33 relative away), and it is below the ~1.4e-05 gap to a different width's entry.
+(about 33 relative away), and it is below the ~1.4e-05 gap between two AVX widths' entries. It is not
+below the 5.5e-06 gap between REFERENCE and AVX_512, so for those two only the path or `ACCEL=` decides
+which entry a build is checked against.
 
 ## Packaging (conda-forge, Spack, distributions)
 
